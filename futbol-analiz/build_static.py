@@ -85,6 +85,19 @@ async def main(out):
                and (r.get("pick") or {}).get("odds") and r.get("pick_hit") in (True, False) and karne.tr_day(r.get("utc")) >= karne.KARNE_START]
         bkd = [(str(r["utc"])[:10], r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("state") == "done"
                and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]
+        from app.analysis import pick_type as fb_type
+        from app.basket_model import pick_type as bk_type
+        fr = [r for r in store.pred_all() if r.get("state") == "done" and (r.get("pick") or {}).get("odds")
+              and r.get("pick_hit") in (True, False) and karne.tr_day(r.get("utc")) >= karne.KARNE_START]
+        br = [r for r in store.bk_all("pred") if r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]
+        fseg = lambda key, n=12: stake_mod.segments([(karne.tr_day(r["utc"]), key(r), r["pick"]["odds"], r["pick_hit"]) for r in fr], n)  # noqa: E731
+        bseg = lambda key, n=12: stake_mod.segments([(str(r["utc"])[:10], key(r), r["pick"]["odds"], r["hit"]) for r in br], n)  # noqa: E731
+        log.info("bölüm futbol lig: %s", fseg(lambda r: r.get("league")))
+        log.info("bölüm futbol tür: %s", fseg(lambda r: fb_type(r["pick"]["code"])))
+        log.info("bölüm futbol lig×tür: %s", fseg(lambda r: f'{r.get("league")}/{fb_type(r["pick"]["code"])}', 10)[:25])
+        log.info("bölüm futbol oran: %s", fseg(lambda r: "1.20-1.34" if r["pick"]["odds"] < 1.35 else "1.35-1.49" if r["pick"]["odds"] < 1.5 else "1.50+"))
+        log.info("bölüm basketbol lig×tür: %s", bseg(lambda r: f'{r.get("lg")}/{bk_type(r["pick"]["code"])}', 8))
+        log.info("bölüm basketbol oran: %s", bseg(lambda r: f'{r.get("lg")}/' + ("<1.30" if r["pick"]["odds"] < 1.3 else "1.30-1.49" if r["pick"]["odds"] < 1.5 else "1.50+"), 8))
         log.info("tutar denemesi: futbol %s", stake_mod.tune(fbd))
         log.info("tutar denemesi: basketbol %s", stake_mod.tune(bkd))
         log.info("tutar denemesi: ikisi %s", stake_mod.tune(fbd + bkd))

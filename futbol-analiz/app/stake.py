@@ -52,3 +52,22 @@ def tune(rows):
     return {"ayrım günü": half, "eğitim": len(tr), "sınama": len(te),
             "sabit %": [roi(flat, tr), roi(flat, te)], "şimdiki %": [roi(pick_stake, tr), roi(pick_stake, te)],
             "en iyiler": [{"kural": k, "eğitim %": s, "sınama %": roi(_rule(*k), te), "tümü %": roi(_rule(*k), rows)} for s, k in scored]}
+
+
+def segments(rows, min_n=12):
+    """rows: [(gün, bölüm, oran, tuttu)] -> bölüm başına ilk yarı / ikinci yarı tutan ve birim kâr; zayıftan güçlüye."""
+    rows = sorted(rows)
+    if not rows:
+        return []
+    half = rows[len(rows) // 2][0]
+    by = {}
+    for d, k, o, h in rows:
+        x = by.setdefault(k, [[0, 0, 0.0], [0, 0, 0.0]])[0 if d < half else 1]
+        x[0] += 1
+        x[1] += 1 if h else 0
+        x[2] += o - 1 if h else -1
+    out = []
+    for k, (a, b) in by.items():
+        if a[0] + b[0] >= min_n:
+            out.append((a[2] + b[2], f"{k}: {a[1]}/{a[0]} {a[2]:+.1f} | {b[1]}/{b[0]} {b[2]:+.1f} = {a[2] + b[2]:+.1f}"))
+    return [t for _, t in sorted(out)]

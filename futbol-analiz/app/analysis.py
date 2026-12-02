@@ -690,6 +690,13 @@ NO_CORNER_FROM = "2026-12-03"
 CORNER_LEG = re.compile(r"^c[ou]\d")
 
 
+# 3 Aralık'tan itibaren (karnenin iki ayrı döneminde de zarar ettirenler):
+# - bu liglerde garanti tercih verilmez: Avrupa Ligi 29/54 −13,7, Bundesliga 25/45 −10,2, İskoçya Premiership 20/35 −6,9
+# - şut alt/üst (toplam ve takım, isabetli dahil) garanti tercihe girmez: 55/86 −7,9
+NO_PICK_LEAGUES = {73, 54, 64}
+SHOT_LEG = re.compile(r"^[st][ha]?[ou]\d")
+
+
 def make_picks(pr, odds, home, away, league=None, floor=MIN_ODDS, own=None, no_corner=False):
     """En garanti tercih (oran >= floor) ve olası sürpriz. own: son iki sezonluk modelin olasılıkları; verilirse
     kendi modelimizin piyasadan belirgin şekilde daha kötümser olduğu gol tercihleri seçilmez."""
@@ -701,7 +708,9 @@ def make_picks(pr, odds, home, away, league=None, floor=MIN_ODDS, own=None, no_c
     safe = None
     fav = fav_side(pr)
     cands = [c for c in sel if c[2] >= floor and c[1] >= 0.5 and safe_ok(c[0]) and not fav_under(c[0], fav)
-             and not (no_corner and any(CORNER_LEG.match(x) for x in c[0].split("&")))]
+             and not (no_corner and any(CORNER_LEG.match(x) or SHOT_LEG.match(x) for x in c[0].split("&")))]
+    if no_corner and league in NO_PICK_LEAGUES:
+        cands = []
     extra = {}
     if own and cands:
         fair = _fair(odds)
@@ -714,7 +723,7 @@ def make_picks(pr, odds, home, away, league=None, floor=MIN_ODDS, own=None, no_c
     if cands:
         code, p, o = max(cands, key=lambda c: (safe_score(c[1], c[2], c[0], league) - extra.get(c[0], 0.0), c[2]))
         safe = {"code": code, "p": round(p, 3), "odds": o}
-    else:  # oran yoksa: adil oranı (1/olasılık) alt sınırın altında kalan seçenekler elenir
+    elif not (no_corner and league in NO_PICK_LEAGUES):  # oran yoksa: adil oranı (1/olasılık) alt sınırın altında kalan seçenekler elenir
         model = [(c, pr[c]) for c in SAFE_CODES if c in pr and 1 / max(pr[c], 1e-9) >= floor]
         if model:
             code, p = max(model, key=lambda c: c[1])

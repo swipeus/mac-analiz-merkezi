@@ -70,6 +70,7 @@ async def main(out):
     log.info("lig karnesi: %s", karne.league_report(store))
     log.info("oran karnesi: %s", karne.odds_report(store))
     log.info("sinyal karnesi: %s", karne.signal_report(store))
+    log.info("model karnesi: %s", karne.model_report(store))
     await up.cycle()
     store.prune()
 

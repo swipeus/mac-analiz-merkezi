@@ -201,6 +201,31 @@ def signal_report(store):
             "maç sonucu": line([r for r in rows if r["pick"]["code"] in ("1", "X", "2")])}
 
 
+def model_report(store):
+    """Eski / yeni model, yeni modelde tür ve günün tercihleri; günlüğe yazılır."""
+    rows = [r for r in store.pred_all() if r.get("state") == "done" and (r.get("pick") or {}).get("odds")
+            and r.get("pick_hit") in (True, False) and tr_day(r.get("utc")) >= KARNE_START]
+
+    def line(sel):
+        if not sel:
+            return "-"
+        pl = sum(r["pick"]["odds"] - 1 if r["pick_hit"] else -1 for r in sel)
+        avg = sum(r["pick"]["odds"] for r in sel) / len(sel)
+        conf = sum((lambda st: st * (r["pick"]["odds"] - 1) if r["pick_hit"] else -st)(max(0.5, min(1.5, 0.5 + ((r["pick"].get("p") or 0.6) - 0.55) / 0.3))) for r in sel)
+        return f"{sum(1 for r in sel if r['pick_hit'])}/{len(sel)} ort {avg:.2f} {pl:+.1f} (güvene göre {conf:+.1f})"
+    new = [r for r in rows if r.get("mv", 1) >= 2]
+    old = [r for r in rows if r.get("mv", 1) < 2]
+    days = sorted({tr_day(r["utc"]) for r in new})
+    old14 = [r for r in old if tr_day(r["utc"]) >= "2026-10-31"]
+    types = {}
+    for r in new:
+        types.setdefault(pick_type(r["pick"]["code"]) if "pick_type" in globals() else r["pick"]["code"], []).append(r)
+    return {"eski model": line(old), "eski model son 2 hafta": line(old14), "yeni model": line(new), "yeni gün": len(days),
+            "günün tercihleri": line([r for r in new if r.get("top")]), "diğer": line([r for r in new if not r.get("top")]),
+            "türler": {k: line(v) for k, v in sorted(types.items(), key=lambda kv: -len(kv[1]))},
+            "günlük": {d: line([r for r in new if tr_day(r["utc"]) == d]) for d in days}}
+
+
 def league_report(store):
     """Garanti tercihlerin lig bazında özeti (1 birim bahisle); en zayıftan güçlüye, günlüğe yazılır."""
     rows = {}

@@ -40,12 +40,15 @@ def tune(rows):
 
     def pl(f, xs):
         return sum(f(p, o) * (o - 1) if h else -f(p, o) for _, p, o, h in xs)
+
+    def roi(f, xs):  # yatırılan başına getiri (%): az tutar basan kural kendiliğinden "iyi" görünmesin
+        st = sum(f(p, o) for _, p, o, _h in xs)
+        return round(100 * pl(f, xs) / st, 2) if st else 0.0
     ws = (-1, -0.5, 0, 0.5, 1)
     cands = [(a, b, d, lo, sp) for a in ws for b in ws for d in ws for lo in (0.5, 0.6, 0.65, 0.7) for sp in (0.15, 0.25, 0.35)
              if (a, b, d) != (0, 0, 0)]
-    scored = sorted(((pl(_rule(*k), tr), k) for k in cands), reverse=True)[:5]
+    scored = sorted(((roi(_rule(*k), tr), k) for k in cands), reverse=True)[:6]
     flat = lambda p, o: 10000  # noqa: E731
-    cur = pick_stake
     return {"ayrım günü": half, "eğitim": len(tr), "sınama": len(te),
-            "sabit": [round(pl(flat, tr)), round(pl(flat, te))], "şimdiki": [round(pl(cur, tr)), round(pl(cur, te))],
-            "en iyiler": [{"kural": k, "eğitim": round(s), "sınama": round(pl(_rule(*k), te)), "tümü": round(s + pl(_rule(*k), te))} for s, k in scored]}
+            "sabit %": [roi(flat, tr), roi(flat, te)], "şimdiki %": [roi(pick_stake, tr), roi(pick_stake, te)],
+            "en iyiler": [{"kural": k, "eğitim %": s, "sınama %": roi(_rule(*k), te), "tümü %": roi(_rule(*k), rows)} for s, k in scored]}

@@ -71,6 +71,18 @@ async def main(out):
     log.info("oran karnesi: %s", karne.odds_report(store))
     log.info("sinyal karnesi: %s", karne.signal_report(store))
     log.info("model karnesi: %s", karne.model_report(store))
+    try:
+        from app import stake as stake_mod
+        fb = [(r["pick"].get("p"), r["pick"]["odds"], r["pick_hit"]) for r in store.pred_all() if r.get("state") == "done"
+              and (r.get("pick") or {}).get("odds") and r.get("pick_hit") in (True, False) and karne.tr_day(r.get("utc")) >= karne.KARNE_START]
+        bk = [(r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("state") == "done"
+              and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]
+        log.info("tutar karnesi: futbol %s · yeni model %s · basketbol %s · nba %s · el %s", stake_mod.compare(fb),
+                 stake_mod.compare([x for x, r in zip(fb, [r for r in store.pred_all() if r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("pick_hit") in (True, False) and karne.tr_day(r.get("utc")) >= karne.KARNE_START]) if r.get("mv", 1) >= 2]),
+                 stake_mod.compare(bk), stake_mod.compare([(r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("lg") == "nba" and r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]),
+                 stake_mod.compare([(r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("lg") == "el" and r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]))
+    except Exception as e:  # noqa: BLE001
+        log.warning("tutar karnesi hesaplanamadı: %s", e)
     await up.cycle()
     store.prune()
 

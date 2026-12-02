@@ -4,6 +4,7 @@ Maç farkı ve toplam sayı normal dağılımla hesaplanır. Ortalama: takım g�
 geçen sezon + bu sezon) ile piyasa çizgisinin karışımı. Parametreler geçen sezonun yürüyen pencere testinden:
 NBA 995, EuroLeague 302 maç; piyasasız kazananı bilme %68 ve %65.
 """
+from .stake import pick_stake
 import collections
 import hashlib
 import logging
@@ -489,7 +490,8 @@ def karne(store):
 
     def tally(xs):
         n, h = len(xs), sum(1 for r in xs if r["hit"])
-        pl = sum((r["pick"]["odds"] - 1) * STAKE if r["hit"] else -STAKE for r in xs)
+        st = lambda r: pick_stake(r["pick"].get("p"), r["pick"]["odds"])  # noqa: E731  güvene ve orana göre 5–15 bin ₺
+        pl = sum((r["pick"]["odds"] - 1) * st(r) if r["hit"] else -st(r) for r in xs)
         return {"n": n, "hit": h, "pct": round(h / n, 3) if n else None, "exp": round(sum(r["pick"]["p"] for r in xs) / n, 3) if n else None, "pl": round(pl)}
     coupons = [c for d in sorted(store.bk_all("coupons"), key=lambda d: d["date"], reverse=True) for c in d["coupons"]]
     cd = [c for c in coupons if c.get("state") == "done"]

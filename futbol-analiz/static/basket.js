@@ -417,7 +417,8 @@ function bkCalendar(pl, note) {
       <span class="kpl ${tot >= 0 ? "pos" : "neg"}">Ay toplamı ${tl(tot, true)}</span></div>
     <div class="calgrid">${["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"].map((w) => `<div class="cw">${w}</div>`).join("")}${cells}</div></div>`;
 }
-const bkPickPl = (r, stake) => r.hit ? (r.pick.odds - 1) * stake : -stake;
+// tek tercih tutarı futbolla aynı kural: güvene ve orana göre 5.000–15.000 ₺ (stake parametresi artık kullanılmıyor)
+const bkPickPl = (r) => { const s = pickStake(r.pick.p, r.pick.odds); return r.hit ? (r.pick.odds - 1) * s : -s; };
 function bkPickRow(r, stake) {
   const logo = (u) => u ? `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   const done = r.state === "done", decided = done && r.hit != null;

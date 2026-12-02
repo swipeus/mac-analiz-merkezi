@@ -1348,8 +1348,17 @@ const pickType = (p) => {
   if (st) return `${st[2] ? "Takım" : "Toplam"} ${{ k: "kart", s: "şut", t: "isabetli şut" }[st[1]]} alt/üst`;
   return (p.label || "").replace(/ \(.*\)$/, "");
 };
-const STAKE = 1000;
-const rowProfit = (r) => r.pick_hit ? STAKE * (r.pick.odds - 1) : -STAKE;
+const STAKE = 10000;  // ortalama tutar (yalnızca eski "sabit tutar" karşılaştırması için)
+// tek tercih tutarı: 5.000–15.000 ₺; modelin güveni (olasılık %55 → %85) ve oranın değeri (olasılık × oran: %−5 → %+10)
+// birlikte belirler (%60 güven, %40 değer), 500 ₺'ye yuvarlanır. Geçmiş sonuçlar da bu kuralla hesaplanır.
+const pickStake = (p, o) => {
+  if (!p || !o) return STAKE;
+  const cl = (x) => Math.max(0, Math.min(1, x));
+  const c = cl((p - 0.55) / 0.30), v = cl((p * o - 0.95) / 0.15);
+  return Math.round((5000 + 10000 * (0.6 * c + 0.4 * v)) / 500) * 500;
+};
+const rowStake = (r) => pickStake(r.pick.p, r.pick.odds);
+const rowProfit = (r) => r.pick_hit ? rowStake(r) * (r.pick.odds - 1) : -rowStake(r);
 const tl = (x, sign) => (sign && x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(Math.round(x)).toLocaleString("tr-TR") + " ₺";
 const trDay = (utc) => new Date(utc).toLocaleDateString("sv-SE", { timeZone: TZ });
 // korner/kart tercihlerinde maç sonu korner ve kırmızı kart bilgisi
@@ -1373,7 +1382,7 @@ function karneStats() {
   const sum = (a, f) => a.reduce((x, r) => x + f(r), 0);
   const pending = rows.filter((r) => r.state === "pending").length;
   return {
-    pick: { n: pdone.length, h: pdone.filter((r) => r.pick_hit).length, nOdds: pOdds.length, pl: sum(pOdds, rowProfit), staked: pOdds.length * STAKE,
+    pick: { n: pdone.length, h: pdone.filter((r) => r.pick_hit).length, nOdds: pOdds.length, pl: sum(pOdds, rowProfit), staked: sum(pOdds, rowStake),
       avgOdds: pOdds.length ? sum(pOdds, (r) => r.pick.odds) / pOdds.length : null, pending },
     kupon: { n: cdone.length, h: cdone.filter((c) => c.won).length, nOdds: cdone.length, pl: sum(cdone, couponProfit), staked: cdone.length * COUPON_STAKE,
       avgOdds: cdone.length ? sum(cdone, (c) => c.odds) / cdone.length : null, pending: karneCoupons.filter((c) => c.state !== "done").length },
@@ -1527,7 +1536,7 @@ function singlesKarneHtml(s) {
       + ksec("clv", "Kapanış oranı farkı", "", clvHtml(rows.filter((r) => r.state === "done" || r.live).map((r) => [r.pick.o0, r.pick.odds]), "tercih"));
   }
   const note = pick
-    ? `Model her maç için başlama düdüğünden önceki son "en garanti tercihini" kaydeder. Her tercihe 1.000 ₺: tutarsa 1.000 × (oran − 1) kazanç, tutmazsa 1.000 ₺ kayıp; iade olanlar sayılmaz.`
+    ? `Model her maç için başlama düdüğünden önceki son "en garanti tercihini" kaydeder. Her tercihe modelin güvenine ve orana göre 5.000–15.000 ₺: tutarsa tutar × (oran − 1) kazanç, tutmazsa tutar kadar kayıp; iade olanlar sayılmaz.`
     : `Skor tahmini, modelin skor dağılımı ile piyasanın skor oranları harmanlanarak seçilir. Skor tahminlerine bahis yapılmaz; yalnızca isabet takip edilir.`;
   const top = `<p class="muted knote">${note}</p>` + secs;
   const groups = new Map();
@@ -1572,11 +1581,12 @@ function valueKarneHtml(rows) {
   const pend = rows.filter((r) => r.value && r.state !== "done" && r.state !== "void").length;
   if (!v.length && !pend) return "";
   const h = v.filter((r) => r.value_hit).length;
-  const pl = v.reduce((a, r) => a + (r.value_hit ? STAKE * (r.value.odds - 1) : -STAKE), 0);
+  const vs = (r) => pickStake(r.value.p, r.value.odds);
+  const pl = v.reduce((a, r) => a + (r.value_hit ? vs(r) * (r.value.odds - 1) : -vs(r)), 0);
   const avg = v.length ? v.reduce((a, r) => a + r.value.odds, 0) / v.length : 0;
   return `<h3>💎 Değerli oran tercihleri</h3><div class="vkarne">
     <div><b>${v.length ? `${h}/${v.length}` : "—"}</b><small>tuttu${v.length ? ` · %${Math.round(h / v.length * 100)}` : ""}</small></div>
-    <div><b class="${pl >= 0 ? "pos" : "neg"}">${v.length ? tl(pl, true) : "—"}</b><small>kâr / zarar (1.000 ₺)</small></div>
+    <div><b class="${pl >= 0 ? "pos" : "neg"}">${v.length ? tl(pl, true) : "—"}</b><small>kâr / zarar (5–15 bin ₺)</small></div>
     <div><b>${v.length ? nf(avg, 2) : "—"}</b><small>ortalama oran</small></div>
     <div><b>${pend}</b><small>bekleyen</small></div></div>
     <p class="muted">Garanti tercihten ayrı izlenir. Oranlar daha yüksek olduğu için isabet daha düşük beklenir; ölçü kâr/zarardır.</p>`;
@@ -1729,8 +1739,10 @@ function bindCalendar() {
 /* ---------- karne analizi: hangi tercih para kazandırıyor ---------- */
 const anaStat = (rows) => {
   const n = rows.length, h = rows.filter((r) => r.hit).length;
-  const pl = rows.reduce((a, r) => a + (r.hit ? STAKE * (r.odds - 1) : -STAKE), 0);
-  return { n, h, pl, roi: n ? pl / (n * STAKE) : 0 };
+  const st = (r) => pickStake(r.p, r.odds);
+  const pl = rows.reduce((a, r) => a + (r.hit ? st(r) * (r.odds - 1) : -st(r)), 0);
+  const staked = rows.reduce((a, r) => a + st(r), 0);
+  return { n, h, pl, roi: staked ? pl / staked : 0 };
 };
 function anaGroup(rows, keyOf) {
   const g = new Map();
@@ -1755,7 +1767,7 @@ function analysisHtml(rows) {
   return `<div class="card" style="--c:#58a6ff">${head("📊", "Para ne kazandırıyor?")}
     <div class="bkexp"><div><small>Tercih</small><b>${T.h}/${T.n}</b></div><div><small>Kâr / zarar</small><b class="${T.pl >= 0 ? "pos" : "neg"}">${tl(T.pl, true)}</b></div><div><small>Yatırım getirisi</small><b class="${T.pl >= 0 ? "pos" : "neg"}">%${Math.round(T.roi * 100)}</b></div></div>
     ${top && top !== low ? `<p class="anasum">En iyi: <b class="pos">${esc(top[0])}</b> · En zayıf: <b class="neg">${esc(low[0])}</b></p>` : ""}
-    <p class="muted">Tercih başına 1.000 ₺ üzerinden. Soluk satırlarda 10'dan az sonuç var, tek başına karar verdirmez.</p></div>
+    <p class="muted">Tercih başına güvene ve orana göre 5.000–15.000 ₺ üzerinden. Soluk satırlarda 10'dan az sonuç var, tek başına karar verdirmez.</p></div>
     ${anaCard("🧩", "Tercih türüne göre", types)}${anaCard("🏆", "Lige göre", lgs)}${anaCard("🎯", "Oran aralığına göre", odds)}${anaCard("⚖️", "Modelin piyasaya göre durumu", edge)}`;
 }
 // değerli oran kuralının sıkılaştırılmış hallerini sonuçlanmış gerçek kayıtlarda dener; kuralı değiştirmez
@@ -1769,15 +1781,15 @@ function valueTestHtml(all) {
     <p class="muted">Siteye düşen gerçek değerli oran tercihleri, daha sıkı kurallarla baştan süzülür. Kural değiştirilmedi, yalnızca karşılaştırma.</p></div>${anaCard("🧩", "Değerli oran: türe göre", anaGroup(v, (r) => r.type).sort((a, b) => b[1].pl - a[1].pl))}`;
 }
 // güvene göre tutar: model olasılığı %55'te 500 ₺, %85'te 1.500 ₺ (arası doğrusal); sabit 1.000 ₺ ile karşılaştırılır
-const confStake = (p) => STAKE * Math.max(0.5, Math.min(1.5, 0.5 + (p - 0.55) / 0.3));
+const confStake = (p, o) => pickStake(p, o);
 function stakeCompareHtml(rows) {
   const flat = rows.reduce((a, r) => a + (r.hit ? STAKE * (r.odds - 1) : -STAKE), 0);
-  const conf = rows.reduce((a, r) => { const s = confStake(r.p || 0.6); return a + (r.hit ? s * (r.odds - 1) : -s); }, 0);
-  const staked = rows.reduce((a, r) => a + confStake(r.p || 0.6), 0);
-  return `<div class="card">${head("💰", "Güvene göre tutar")}<div class="anat">
-    <div class="anar"><span>Her tercihe 1.000 ₺<small>${tl(rows.length * STAKE)} yatırıldı</small></span><b class="${flat >= 0 ? "pos" : "neg"}">${tl(flat, true)}</b><small></small></div>
-    <div class="anar"><span>Güvene göre 500–1.500 ₺<small>${tl(staked)} yatırıldı</small></span><b class="${conf >= 0 ? "pos" : "neg"}">${tl(conf, true)}</b><small></small></div></div>
-    <p class="muted">Model ne kadar eminse o kadar tutar: olasılık %55'te 500 ₺, %85 ve üstünde 1.500 ₺.</p></div>`;
+  const conf = rows.reduce((a, r) => { const s = pickStake(r.p, r.odds); return a + (r.hit ? s * (r.odds - 1) : -s); }, 0);
+  const staked = rows.reduce((a, r) => a + pickStake(r.p, r.odds), 0);
+  return `<div class="card">${head("💰", "Tutar kuralı")}<div class="anat">
+    <div class="anar"><span>Her tercihe sabit 10.000 ₺<small>${tl(rows.length * STAKE)} yatırıldı</small></span><b class="${flat >= 0 ? "pos" : "neg"}">${tl(flat, true)}</b><small></small></div>
+    <div class="anar"><span>Güvene ve orana göre 5–15 bin ₺<small>${tl(staked)} yatırıldı</small></span><b class="${conf >= 0 ? "pos" : "neg"}">${tl(conf, true)}</b><small></small></div></div>
+    <p class="muted">Model ne kadar eminse ve oran ne kadar değerliyse o kadar tutar. Karnedeki bütün tutarlar bu kurala göre.</p></div>`;
 }
 function karneAnalysisHtml() {
   const rows = karneRows.filter((r) => pickDecided(r) && r.pick.odds && (r.pick_hit === true || r.pick_hit === false))
@@ -2407,7 +2419,7 @@ function weekReport() {
   const spl = sg.filter((r) => r.pick.odds).reduce((x, r) => x + rowProfit(r), 0), cpl = cps.reduce((x, c) => x + couponProfit(c), 0);
   const sc = rows.filter((r) => r.state === "done"), exact = sc.filter((r) => r.score_hit).length;
   const val = rows.filter((r) => r.value && r.state === "done" && r.value_hit != null);
-  const vpl = val.reduce((x, r) => x + (r.value_hit ? STAKE * (r.value.odds - 1) : -STAKE), 0);
+  const vpl = val.reduce((x, r) => { const s = pickStake(r.value.p, r.value.odds); return x + (r.value_hit ? s * (r.value.odds - 1) : -s); }, 0);
   const group = (key) => { const g = {}; sg.forEach((r) => { const k = key(r); (g[k] ||= { n: 0, h: 0 }); g[k].n++; if (r.pick_hit) g[k].h++; }); return Object.entries(g).filter(([, x]) => x.n >= 2).sort((p, q) => q[1].h / q[1].n - p[1].h / p[1].n || q[1].n - p[1].n); };
   const types = group((r) => pickType(r.pick)), lgs = group((r) => lgName(r.league_id, r.league));
   const best = types[0], worst = types.length > 1 ? types[types.length - 1] : null, bestL = lgs[0];
@@ -3051,6 +3063,12 @@ function startPolling() {
    Her güncellemede RELEASES'e yeni bir kayıt eklenir (id bir artar). Kişi o cihazda daha önce görmediği
    kayıtları bir kez görür; "Tamam" ile en son id kaydedilir ve pencere tekrar çıkmaz. */
 const RELEASES = [
+  {
+    id: 32, date: "2 Aralık 2026", title: "Güvene göre tutar", sub: "Bu güncellemede gelenler",
+    items: [
+      ["💰", "5.000–15.000 ₺", "Futbol ve basketbolda tek tercihlere artık sabit tutar yok: modelin güvenine ve oranın değerine göre 5.000 ile 15.000 ₺ arası oynanmış gibi hesaplanır. Geçmiş sonuçlar da bu kurala göre güncellendi."],
+    ],
+  },
   {
     id: 31, date: "31 Ekim 2026", title: "Basketbol karnesi yenilendi", sub: "Bu güncellemede gelenler",
     items: [

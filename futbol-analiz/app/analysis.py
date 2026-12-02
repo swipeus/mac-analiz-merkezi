@@ -684,7 +684,13 @@ def _fair(odds):
     return out
 
 
-def make_picks(pr, odds, home, away, league=None, floor=MIN_ODDS, own=None):
+# 3 Aralık'tan itibaren toplam korner alt/üst garanti tercihe girmez (tek başına ya da kombinede): yeni modelle
+# 32/60 tuttu, −15,4 birim; kaybın neredeyse tamamı buradan. "En çok korner" (cm) bundan etkilenmez.
+NO_CORNER_FROM = "2026-12-03"
+CORNER_LEG = re.compile(r"^c[ou]\d")
+
+
+def make_picks(pr, odds, home, away, league=None, floor=MIN_ODDS, own=None, no_corner=False):
     """En garanti tercih (oran >= floor) ve olası sürpriz. own: son iki sezonluk modelin olasılıkları; verilirse
     kendi modelimizin piyasadan belirgin şekilde daha kötümser olduğu gol tercihleri seçilmez."""
     sel = []  # (kod, model olasılığı, oran)
@@ -694,7 +700,8 @@ def make_picks(pr, odds, home, away, league=None, floor=MIN_ODDS, own=None):
                 sel.append((s["code"], pr[s["code"]], s["odds"]))
     safe = None
     fav = fav_side(pr)
-    cands = [c for c in sel if c[2] >= floor and c[1] >= 0.5 and safe_ok(c[0]) and not fav_under(c[0], fav)]
+    cands = [c for c in sel if c[2] >= floor and c[1] >= 0.5 and safe_ok(c[0]) and not fav_under(c[0], fav)
+             and not (no_corner and any(CORNER_LEG.match(x) for x in c[0].split("&")))]
     extra = {}
     if own and cands:
         fair = _fair(odds)
@@ -1044,7 +1051,8 @@ def predict(b, prof_h, prof_a):
             if f_ and pr[c] is not None:
                 pr[c] = min(0.97, pr[c] * f_)
     own_pr = market_probs(score_matrix(*own), own[0], own[1]) if own else None
-    safe, surprise, value = make_picks(pr, odds, H, A, b.get("league_id"), min_odds(b.get("utc")), own_pr)
+    safe, surprise, value = make_picks(pr, odds, H, A, b.get("league_id"), min_odds(b.get("utc")), own_pr,
+                                        _tr_day(b.get("utc")) >= NO_CORNER_FROM)
     if own:  # kendi skor tahmini: en olası skor değil, beklenen gollere en yakın skor
         sc = ratings.own_score(lam_h, lam_a)
         score_pick = {"score": sc, "p": round(smat[int(sc.split("-")[0])][int(sc.split("-")[1])], 3) if max(map(int, sc.split("-"))) < len(smat) else None}

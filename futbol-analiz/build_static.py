@@ -81,6 +81,13 @@ async def main(out):
                  stake_mod.compare([x for x, r in zip(fb, [r for r in store.pred_all() if r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("pick_hit") in (True, False) and karne.tr_day(r.get("utc")) >= karne.KARNE_START]) if r.get("mv", 1) >= 2]),
                  stake_mod.compare(bk), stake_mod.compare([(r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("lg") == "nba" and r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]),
                  stake_mod.compare([(r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("lg") == "el" and r.get("state") == "done" and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]))
+        fbd = [(karne.tr_day(r["utc"]), r["pick"].get("p"), r["pick"]["odds"], r["pick_hit"]) for r in store.pred_all() if r.get("state") == "done"
+               and (r.get("pick") or {}).get("odds") and r.get("pick_hit") in (True, False) and karne.tr_day(r.get("utc")) >= karne.KARNE_START]
+        bkd = [(str(r["utc"])[:10], r["pick"].get("p"), r["pick"]["odds"], r["hit"]) for r in store.bk_all("pred") if r.get("state") == "done"
+               and (r.get("pick") or {}).get("odds") and r.get("hit") in (True, False)]
+        log.info("tutar denemesi: futbol %s", stake_mod.tune(fbd))
+        log.info("tutar denemesi: basketbol %s", stake_mod.tune(bkd))
+        log.info("tutar denemesi: ikisi %s", stake_mod.tune(fbd + bkd))
     except Exception as e:  # noqa: BLE001
         log.warning("tutar karnesi hesaplanamadı: %s", e)
     await up.cycle()
